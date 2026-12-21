@@ -29,6 +29,7 @@ import { registrarExecucao, PIPELINE_NAMES } from './services/ai/aiPipelineState
 import prisma from './services/prismaService.js';
 import { getRedisConnectionOptions } from './services/redis/redisConnectionOptions.js';
 import { logQueueState } from './services/redis/queueUtils.js';
+import { iniciarAutoRecuperacaoWorker } from './services/monitor/workerSelfHeal.js';
 
 dotenv.config();
 
@@ -577,8 +578,14 @@ alertasQueueEvents.on('failed', ({ jobId, failedReason }) => {
   console.log(`alertas failed | jobId=${jobId} | motivo=${failedReason}`);
 });
 
-async function shutdown(signal) {
+let encerrando = false;
+async function shutdown(signal, exitCode = 0) {
+  if (encerrando) return;
+  encerrando = true;
   console.log(`[WORKER] Recebido ${signal}. Encerrando com seguranca...`);
+
+  // Garante a saida mesmo se o close() travar (ex: job longo segurando o worker).
+  setTimeout(() => process.exit(exitCode || 1), 30_000).unref();
 
   try {
     await alertasWorker.close();
@@ -586,12 +593,20 @@ async function shutdown(signal) {
     await alertasQueue.close();
     await connection.quit();
     await inspectionConnection.quit();
-    process.exit(0);
+    process.exit(exitCode);
   } catch (error) {
     console.error('[WORKER] Erro ao encerrar:', error);
     process.exit(1);
   }
 }
+
+// Auto-recuperacao: testa o banco a cada 60s, reconecta se cair e, apos 5min
+// sem banco, sai com exit(1) pro Railway subir um container novo. Tambem
+// publica o heartbeat que o supervisor da API (workerSupervisor) vigia.
+iniciarAutoRecuperacaoWorker({
+  redis: inspectionConnection,
+  encerrar: (motivo, code) => shutdown(motivo, code),
+});
 
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));

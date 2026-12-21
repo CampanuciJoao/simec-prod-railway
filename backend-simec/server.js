@@ -54,6 +54,7 @@ import { aplicarRedisAdapter } from './services/realtime/socketRedisAdapter.js';
 import { proteger } from './middleware/authMiddleware.js';
 import { getLlmRuntimeInfo } from './services/ai/llmService.js';
 import { iniciarJobsDeAlertas } from './services/queueService.js';
+import { iniciarSupervisorWorker } from './services/monitor/workerSupervisor.js';
 import { getFromR2 } from './services/uploads/fileStorageService.js';
 import { registrarWebhook, telegramConfigurado, getBotUsername } from './services/telegram/telegramService.js';
 import prisma from './services/prismaService.js';
@@ -325,6 +326,15 @@ httpServer.listen(PORT, '0.0.0.0', async () => {
     console.log('Jobs recorrentes de alertas inicializados com sucesso.');
   } catch (error) {
     console.error('Erro ao iniciar jobs de alertas:', error.message);
+  }
+
+  // Supervisor do worker: reinicia o worker pelo Railway se ele parar ou
+  // perder o banco, reagenda a captura GEHC se atrasar e, se nada disso
+  // resolver, alerta direto no Telegram (sem depender do worker).
+  try {
+    iniciarSupervisorWorker();
+  } catch (error) {
+    console.error('[SUPERVISOR] falha ao iniciar:', error.message);
   }
 
   // Auto-registra webhooks do Telegram (nao bloqueia o boot).
