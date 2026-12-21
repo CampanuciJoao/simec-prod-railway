@@ -258,7 +258,7 @@ async function supervisionarGehc(redis, agora) {
       await alertarOps('✅ <b>SIMEC — captura das RMs GE restabelecida</b>\n\nA saúde das RMs voltou a atualizar automaticamente.');
     }
     if (inc) await redis.del(KEY_INC_GEHC).catch(() => {});
-    return { estado: 'ok' };
+    return { estado: 'ok', horas: Math.round(idade / H) };
   }
 
   if (!inc) inc = { desde: agora, alertado: false, ultimoAlerta: 0 };
@@ -330,21 +330,37 @@ async function ciclo() {
 
   const agora = Date.now();
   const apiDbOk = await bancoDaApiOk();
+  let worker = { estado: 'erro' };
+  let gehc = { estado: 'nao_verificado' };
 
   try {
-    await supervisionarWorker(redis, agora, apiDbOk);
+    worker = await supervisionarWorker(redis, agora, apiDbOk);
   } catch (err) {
     console.error('[SUPERVISOR] erro supervisionando worker:', err.message);
   }
 
   if (apiDbOk) {
     try {
-      await supervisionarGehc(redis, agora);
+      gehc = await supervisionarGehc(redis, agora);
     } catch (err) {
       console.error('[SUPERVISOR] erro supervisionando GEHC:', err.message);
     }
   }
+
+  // Linha de status: sempre que o estado muda e, no minimo, a cada 30min —
+  // prova nos logs de que o supervisor esta vivo, sem poluir a cada 2min.
+  const resumo = `apiDb=${apiDbOk ? 'ok' : 'FALHA'} worker=${worker.estado} gehc=${gehc.estado}` +
+    (gehc.horas != null ? `(${gehc.horas}h)` : '');
+  if (resumo !== ultimoResumo || agora - ultimoStatusLog >= STATUS_LOG_MS) {
+    console.log(`[SUPERVISOR] status: ${resumo}`);
+    ultimoResumo = resumo;
+    ultimoStatusLog = agora;
+  }
 }
+
+const STATUS_LOG_MS = 30 * MIN;
+let ultimoResumo = '';
+let ultimoStatusLog = 0;
 
 export function iniciarSupervisorWorker() {
   if (process.env.SUPERVISOR_WORKER_DESATIVADO === 'true') {
@@ -353,6 +369,9 @@ export function iniciarSupervisorWorker() {
   }
   // Pre-carrega destinatarios enquanto o banco esta bom (cache pra emergencias).
   obterChatsOps().catch(() => {});
+  // Abre a conexao Redis ja no boot — se abrir so no 1o ciclo, ela ainda
+  // esta 'connecting' e o ciclo e pulado.
+  getRedisSupervisor();
 
   setTimeout(() => {
     ciclo().catch((e) => console.error('[SUPERVISOR] ciclo falhou:', e.message));
