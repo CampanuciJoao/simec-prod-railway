@@ -9,8 +9,18 @@ dotenv.config();
 
 const databaseUrl = process.env.DATABASE_URL;
 
-// LOG DE DEPURAÇÃO CRÍTICO: Verifica a URL no momento da criação do client
-console.log('[PrismaService] Inicializando Prisma Client com a URL:', databaseUrl);
+// Loga so host/porta/banco — NUNCA usuario/senha (a URL completa ia pro log
+// do Railway em texto puro a cada boot; corrigido em 2026-12-28).
+function descreverUrlSemCredenciais(url) {
+  if (!url) return '(ausente)';
+  try {
+    const u = new URL(url);
+    return `${u.protocol}//${u.hostname}${u.port ? `:${u.port}` : ''}${u.pathname}`;
+  } catch {
+    return '(URL invalida)';
+  }
+}
+console.log('[PrismaService] Inicializando Prisma Client em:', descreverUrlSemCredenciais(databaseUrl));
 if (!databaseUrl) {
     console.error("ERRO CRÍTICO: A variável de ambiente DATABASE_URL não foi encontrada em prismaService.js. Verifique seu ficheiro .env e a inicialização do dotenv.");
 }
