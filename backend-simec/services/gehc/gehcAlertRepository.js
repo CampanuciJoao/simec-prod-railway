@@ -12,10 +12,6 @@ import { DEFAULTS as ALERT_DEFAULTS, getConfig as getAlertConfig } from '../aler
  */
 export const THRESHOLDS = ALERT_DEFAULTS.GEHC;
 
-// 72h: equipamentos GE ficam naturalmente offline em finais de semana
-// (uso clinico interrompido). Alerta antes disso gera ruido. 72h cobre
-// fim de semana inteiro + 1 dia util de margem antes de notificar.
-
 // Labels agrupados por métrica: permite saber quais alertas resolver quando a condição normaliza
 const LABELS_POR_METRICA = {
   heliumLevelPct:    ['helio-critico', 'helio-baixo'],
