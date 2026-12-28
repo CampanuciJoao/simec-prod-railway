@@ -361,6 +361,20 @@ export async function fetchEquipmentHealth({ systemId, accessToken, idToken, ten
 
   const toFloat = v => v !== null && v !== undefined ? parseFloat(v) || null : null;
 
+  // Data da leitura segundo a GE: a mais recente entre os lastUpdated/statusDate
+  // validos. Vem null quando a GE esta sem telemetria (ex: 27/12/2026).
+  const datas = [
+    h.magnetHealth?.heliumLevel?.lastUpdated,
+    h.magnetHealth?.heliumPressure?.lastUpdated,
+    h.magnetHealth?.chillerTemperature?.lastUpdated,
+    h.magnetHealth?.chillerWaterFlow?.lastUpdated,
+    h.compressorHealth?.statusDate,
+    h.cryoCoolerStatus?.statusDate,
+  ]
+    .map((v) => (v ? new Date(v) : null))
+    .filter((d) => d && !Number.isNaN(d.getTime()));
+  const geLeituraEm = datas.length ? new Date(Math.max(...datas.map((d) => d.getTime()))) : null;
+
   return {
     heliumLevelPct:    toFloat(h.magnetHealth?.heliumLevel?.currentValue),
     heliumPressurePsi: toFloat(h.magnetHealth?.heliumPressure?.currentValue),
@@ -369,6 +383,7 @@ export async function fetchEquipmentHealth({ systemId, accessToken, idToken, ten
     coolantFlowGpm:    toFloat(h.magnetHealth?.chillerWaterFlow?.currentValue),
     cryocoolerStatus:  h.cryoCoolerStatus?.statusValue                   ?? null,
     magnetOnline:      h.magnetHealth?.magnetStatus?.toUpperCase() === 'ONLINE',
+    geLeituraEm,
     _magnetStatus:     h.magnetHealth?.magnetStatus ?? null,  // so pra log; nao vai pro banco
     _raw:              h,
   };

@@ -13,6 +13,10 @@ import { formatarDataHora } from '@/utils/timeUtils';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Filler);
 
+// Mesmo prazo do alerta GEHC_LEITURA_DESATUALIZADA no backend
+// (gehcAlertRepository.LEITURA_GE_MAX_MS).
+const LEITURA_GE_MAX_MS = 8 * 60 * 60 * 1000;
+
 // Componente compartilhado: cards de saude das RMs GE. Antes vivia
 // inline em DashboardPage; foi extraido pra ser reusado na aba
 // Monitoramento > Saude dos Equipamentos (dashboard consolidado).
@@ -255,16 +259,35 @@ function SaudeRMsList({ onLoad, compact = false }) {
                   {s.equipmentOnline ? '● Online' : '○ Offline'}
                 </span>
               )}
-              <p
-                style={{
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: 10,
-                  letterSpacing: '0.04em',
-                  color: 'var(--text-muted)',
-                }}
-              >
-                {formatarDataHora(s.capturedAt)}
-              </p>
+              {(() => {
+                // Hora da leitura segundo a GE (pode ser bem mais antiga que a
+                // consulta do SIMEC). Sem geLeituraEm (snapshots antigos), cai
+                // na hora da consulta.
+                const leituraEm = s.geLeituraEm || null;
+                const desatualizada = leituraEm
+                  && Date.now() - new Date(leituraEm).getTime() > LEITURA_GE_MAX_MS;
+                return (
+                  <p
+                    title={
+                      leituraEm
+                        ? `Leitura recebida pela GE em ${formatarDataHora(leituraEm)} · consultada pelo SIMEC em ${formatarDataHora(s.capturedAt)}`
+                        : `Consultada pelo SIMEC em ${formatarDataHora(s.capturedAt)}`
+                    }
+                    className="truncate"
+                    style={{
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: 10,
+                      letterSpacing: '0.04em',
+                      fontWeight: desatualizada ? 700 : 400,
+                      color: desatualizada ? 'var(--color-warning)' : 'var(--text-muted)',
+                    }}
+                  >
+                    {leituraEm
+                      ? `${desatualizada ? '⚠ ' : ''}Leitura GE ${formatarDataHora(leituraEm)}`
+                      : formatarDataHora(s.capturedAt)}
+                  </p>
+                );
+              })()}
             </div>
           </div>
 

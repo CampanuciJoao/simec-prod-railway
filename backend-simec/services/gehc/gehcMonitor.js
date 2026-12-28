@@ -153,7 +153,10 @@ export async function monitorarSaudeGehc({ tenantId, rodarDiscovery = false, acc
 
       const uptimePct    = uptimeData?.contractUptimeAggregate ?? '?';
       const pacientesDia = utilizacaoData?.patientsAggregate?.averagePerDay ?? '?';
-      console.log(`[GEHC_MONITOR] ${nome}: snapshot salvo, ${criados} alerta(s) novo(s). Online=${snapshot.equipmentOnline} | Hélio=${snapshot.heliumLevelPct}% | Uptime=${uptimePct}% | Pacientes/dia=${pacientesDia}`);
+      const leituraGe = snapshot.geLeituraEm
+        ? `${new Date(snapshot.geLeituraEm).toISOString()} (${Math.round((Date.now() - new Date(snapshot.geLeituraEm).getTime()) / 3600000)}h atrás)`
+        : 'sem data';
+      console.log(`[GEHC_MONITOR] ${nome}: snapshot salvo, ${criados} alerta(s) novo(s). LeituraGE=${leituraGe} | Online=${snapshot.equipmentOnline} | Hélio=${snapshot.heliumLevelPct}% | Uptime=${uptimePct}% | Pacientes/dia=${pacientesDia}`);
 
       return { tenantId: eq.tenantId, mudouContagem };
     } catch (err) {

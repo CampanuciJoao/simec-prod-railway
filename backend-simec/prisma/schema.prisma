@@ -885,6 +885,10 @@ model GehcSaudeSnapshot {
   cryocoolerStatus  String?  @map("cryocooler_status")
   magnetOnline      Boolean? @map("magnet_online")
   equipmentOnline   Boolean? @map("equipment_online")
+  // Hora da leitura segundo a GE (max dos lastUpdated de magnetHealth).
+  // capturedAt e a hora em que o SIMEC consultou; a GE pode devolver uma
+  // leitura de horas/dias atras (ex: Ponta Pora com 29h em 2026-12-28).
+  geLeituraEm       DateTime? @map("ge_leitura_em")
 
   rawJson String? @map("raw_json") @db.Text
 

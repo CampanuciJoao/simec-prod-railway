@@ -111,6 +111,7 @@ router.get('/status', async (req, res) => {
         equipamentoId,
         equipamento: snapshot.equipamento?.apelido || snapshot.equipamento?.modelo || snapshot.equipamento?.tag,
         capturedAt: snapshot.capturedAt,
+        geLeituraEm: snapshot.geLeituraEm,
         heliumLevelPct: snapshot.heliumLevelPct,
         heliumPressurePsi: snapshot.heliumPressurePsi,
         compressorStatus: snapshot.compressorStatus,

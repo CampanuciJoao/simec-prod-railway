@@ -12,6 +12,11 @@ import { DEFAULTS as ALERT_DEFAULTS, getConfig as getAlertConfig } from '../aler
  */
 export const THRESHOLDS = ALERT_DEFAULTS.GEHC;
 
+// Leitura GE desatualizada: a GE devolve a ultima leitura que recebeu do
+// Magnetic Monitor, que pode ter horas/dias (ex: Ponta Pora com 29h em
+// 2026-12-28). Prazo definido pelo usuario em 2026-12-28.
+const LEITURA_GE_MAX_MS = 8 * 60 * 60 * 1000; // 8h
+
 // Labels agrupados por métrica: permite saber quais alertas resolver quando a condição normaliza
 const LABELS_POR_METRICA = {
   heliumLevelPct:    ['helio-critico', 'helio-baixo'],
@@ -274,6 +279,50 @@ export async function processarAlertasGehc({ tenantId, equipamentoId, equipament
       if (count > 0) {
         mudouContagem = true;
         console.log(`[GEHC_ALERT] ${equipamentoNome}: alerta de normalização do compressor removido.`);
+      }
+    }
+  }
+
+  // Leitura GE desatualizada (geLeituraEm = hora da leitura segundo a GE).
+  // Sem geLeituraEm nao da pra julgar — nao cria nem remove.
+  const alertaLeituraId = buildAlertId(tenantId, ALERT_CATEGORIAS.GEHC_SAUDE, equipamentoId, 'leitura-desatualizada');
+  if (eRessonancia && snapshot.geLeituraEm) {
+    const leituraEm = new Date(snapshot.geLeituraEm);
+    const idadeMs = Date.now() - leituraEm.getTime();
+    if (idadeMs > LEITURA_GE_MAX_MS && !eventosSuspensos.has(ALERT_EVENTOS.GEHC_LEITURA_DESATUALIZADA)) {
+      const existente = await prisma.alerta.findUnique({
+        where: { tenantId_id: { tenantId, id: alertaLeituraId } },
+        select: { id: true },
+      });
+      if (!existente) {
+        const horas = Math.round(idadeMs / 3600000);
+        const quando = leituraEm.toLocaleString('pt-BR', {
+          timeZone: 'America/Campo_Grande', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+        });
+        await prisma.alerta.create({
+          data: {
+            id: alertaLeituraId,
+            tenantId,
+            titulo: `Leitura GE desatualizada há ${horas}h — ${equipamentoNome}`,
+            subtitulo: `A última leitura que a GE recebeu do Magnetic Monitor é de ${quando}. ` +
+              'Os valores exibidos podem não refletir o estado atual do magneto.',
+            data: new Date(),
+            prioridade: ALERT_PRIORIDADES.MEDIA,
+            tipo: ALERT_CATEGORIAS.GEHC_SAUDE,
+            tipoCategoria: ALERT_CATEGORIAS.GEHC_SAUDE,
+            tipoEvento: ALERT_EVENTOS.GEHC_LEITURA_DESATUALIZADA,
+            link: linkSaude,
+          },
+        });
+        criados++;
+        mudouContagem = true;
+        console.log(`[GEHC_ALERT] ${equipamentoNome}: leitura GE desatualizada (${horas}h) — alerta criado.`);
+      }
+    } else if (idadeMs <= LEITURA_GE_MAX_MS) {
+      const { count } = await prisma.alerta.deleteMany({ where: { tenantId, id: alertaLeituraId } });
+      if (count > 0) {
+        mudouContagem = true;
+        console.log(`[GEHC_ALERT] ${equipamentoNome}: leitura GE voltou a atualizar — alerta resolvido.`);
       }
     }
   }
