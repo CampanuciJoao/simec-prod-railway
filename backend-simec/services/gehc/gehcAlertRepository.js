@@ -12,10 +12,12 @@ import { DEFAULTS as ALERT_DEFAULTS, getConfig as getAlertConfig } from '../aler
  */
 export const THRESHOLDS = ALERT_DEFAULTS.GEHC;
 
-// Leitura GE desatualizada: a GE devolve a ultima leitura que recebeu do
-// Magnetic Monitor, que pode ter horas/dias (ex: Ponta Pora com 29h em
-// 2026-12-28). Prazo definido pelo usuario em 2026-12-28.
-const LEITURA_GE_MAX_MS = 8 * 60 * 60 * 1000; // 8h
+// Leitura GE desatualizada: a data da GE (magnetHealth.lastUpdated) e
+// "magneto on-line a partir de" — so muda quando o monitor envia algo novo,
+// entao magneto estavel fica com data parada sem ser falha (Ponta Pora com
+// 29h em 2026-12-28, engenheiro GE confirmou conexao ok). 48h = mesmo prazo
+// do chamado automatico da GE ("No data flow greater than 2 days").
+const LEITURA_GE_MAX_MS = 48 * 60 * 60 * 1000; // 48h
 
 // Labels agrupados por métrica: permite saber quais alertas resolver quando a condição normaliza
 const LABELS_POR_METRICA = {
@@ -304,8 +306,8 @@ export async function processarAlertasGehc({ tenantId, equipamentoId, equipament
             id: alertaLeituraId,
             tenantId,
             titulo: `Leitura GE desatualizada há ${horas}h — ${equipamentoNome}`,
-            subtitulo: `A última leitura que a GE recebeu do Magnetic Monitor é de ${quando}. ` +
-              'Os valores exibidos podem não refletir o estado atual do magneto.',
+            subtitulo: `O portal da GE não recebe dados novos do Magnetic Monitor desde ${quando} (mais de 48h). ` +
+              'Os valores exibidos podem não refletir o estado atual do magneto — verifique a conexão do monitor.',
             data: new Date(),
             prioridade: ALERT_PRIORIDADES.MEDIA,
             tipo: ALERT_CATEGORIAS.GEHC_SAUDE,

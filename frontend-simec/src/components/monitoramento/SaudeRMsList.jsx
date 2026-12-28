@@ -15,7 +15,7 @@ ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip,
 
 // Mesmo prazo do alerta GEHC_LEITURA_DESATUALIZADA no backend
 // (gehcAlertRepository.LEITURA_GE_MAX_MS).
-const LEITURA_GE_MAX_MS = 8 * 60 * 60 * 1000;
+const LEITURA_GE_MAX_MS = 48 * 60 * 60 * 1000;
 
 // Componente compartilhado: cards de saude das RMs GE. Antes vivia
 // inline em DashboardPage; foi extraido pra ser reusado na aba
