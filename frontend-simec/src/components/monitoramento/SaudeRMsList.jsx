@@ -240,7 +240,7 @@ function SaudeRMsList({ onLoad, compact = false }) {
                 {s.equipamento}
               </p>
             )}
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               {s.equipmentOnline != null && (
                 <span
                   style={{
@@ -260,32 +260,41 @@ function SaudeRMsList({ onLoad, compact = false }) {
                 </span>
               )}
               {(() => {
-                // Hora da leitura segundo a GE (pode ser bem mais antiga que a
-                // consulta do SIMEC). Sem geLeituraEm (snapshots antigos), cai
-                // na hora da consulta.
+                // Duas datas distintas: quando o SIMEC consultou o portal
+                // (capturedAt) e a data da leitura informada pela GE
+                // (geLeituraEm, ausente em snapshots antigos).
                 const leituraEm = s.geLeituraEm || null;
                 const desatualizada = leituraEm
                   && Date.now() - new Date(leituraEm).getTime() > LEITURA_GE_MAX_MS;
+                const estiloLinha = {
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: 10,
+                  letterSpacing: '0.04em',
+                  lineHeight: 1.35,
+                };
                 return (
-                  <p
-                    title={
-                      leituraEm
-                        ? `Leitura recebida pela GE em ${formatarDataHora(leituraEm)} · consultada pelo SIMEC em ${formatarDataHora(s.capturedAt)}`
-                        : `Consultada pelo SIMEC em ${formatarDataHora(s.capturedAt)}`
-                    }
-                    className="truncate"
-                    style={{
-                      fontFamily: 'var(--font-mono)',
-                      fontSize: 10,
-                      letterSpacing: '0.04em',
-                      fontWeight: desatualizada ? 700 : 400,
-                      color: desatualizada ? 'var(--color-warning)' : 'var(--text-muted)',
-                    }}
-                  >
-                    {leituraEm
-                      ? `${desatualizada ? '⚠ ' : ''}Leitura GE ${formatarDataHora(leituraEm)}`
-                      : formatarDataHora(s.capturedAt)}
-                  </p>
+                  <div className="min-w-0 text-right">
+                    <p
+                      title="Última vez que o SIMEC consultou o portal da GE"
+                      className="truncate"
+                      style={{ ...estiloLinha, color: 'var(--text-muted)' }}
+                    >
+                      Consulta SIMEC {formatarDataHora(s.capturedAt)}
+                    </p>
+                    {leituraEm && (
+                      <p
+                        title="Data informada pelo portal da GE para a leitura do magneto"
+                        className="truncate"
+                        style={{
+                          ...estiloLinha,
+                          fontWeight: desatualizada ? 700 : 400,
+                          color: desatualizada ? 'var(--color-warning)' : 'var(--text-muted)',
+                        }}
+                      >
+                        {desatualizada ? '⚠ ' : ''}Leitura GE {formatarDataHora(leituraEm)}
+                      </p>
+                    )}
+                  </div>
                 );
               })()}
             </div>
