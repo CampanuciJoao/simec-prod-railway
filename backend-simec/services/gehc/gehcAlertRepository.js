@@ -15,7 +15,6 @@ export const THRESHOLDS = ALERT_DEFAULTS.GEHC;
 // 72h: equipamentos GE ficam naturalmente offline em finais de semana
 // (uso clinico interrompido). Alerta antes disso gera ruido. 72h cobre
 // fim de semana inteiro + 1 dia util de margem antes de notificar.
-const OFFLINE_THRESHOLD_MS = 72 * 60 * 60 * 1000; // 72 horas
 
 // Labels agrupados por métrica: permite saber quais alertas resolver quando a condição normaliza
 const LABELS_POR_METRICA = {
@@ -160,29 +159,6 @@ function regrasDeAlerta(snapshot, equipamentoNome, eRessonancia = false, thresho
   return alertas;
 }
 
-async function verificarOfflineProlongado(tenantId, equipamentoId, agora) {
-  // Encontra o snapshot online mais recente para calcular quanto tempo está offline
-  const ultimoOnline = await prisma.gehcSaudeSnapshot.findFirst({
-    where: { tenantId, equipamentoId, equipmentOnline: true },
-    orderBy: { capturedAt: 'desc' },
-    select: { capturedAt: true },
-  });
-
-  if (ultimoOnline) {
-    return agora - ultimoOnline.capturedAt >= OFFLINE_THRESHOLD_MS;
-  }
-
-  // Nunca esteve online — conta a partir do primeiro snapshot registrado
-  const primeiroSnapshot = await prisma.gehcSaudeSnapshot.findFirst({
-    where: { tenantId, equipamentoId },
-    orderBy: { capturedAt: 'asc' },
-    select: { capturedAt: true },
-  });
-
-  if (!primeiroSnapshot) return false;
-  return agora - primeiroSnapshot.capturedAt >= OFFLINE_THRESHOLD_MS;
-}
-
 export async function processarAlertasGehc({ tenantId, equipamentoId, equipamentoNome, snapshot, eRessonancia = false }) {
   // Verifica suspensões ativas para este equipamento/tenant
   const now = new Date();
@@ -306,43 +282,20 @@ export async function processarAlertasGehc({ tenantId, equipamentoId, equipament
     }
   }
 
-  // Alerta de equipamento offline prolongado (>72h — cobre finais de semana)
+  // Alerta de "equipamento offline" DESATIVADO (decisao do usuario 2026-12-28).
+  // Equipamento off-line no portal GE = maquina desligada, situacao normal; o
+  // Magnetic Monitor continua sincronizando com a GE mesmo assim. O que importa
+  // e o magneto (alerta GEHC_MAGNETO_OFFLINE) e a GE estar recebendo dados
+  // (watchdog/supervisor alertam quando a captura fica sem leitura valida).
+  // Aqui so limpamos alertas antigos desse tipo que ainda estejam abertos.
   const alertaOfflineId = buildAlertId(tenantId, ALERT_CATEGORIAS.GEHC_SAUDE, equipamentoId, 'equipamento-offline');
-  if (snapshot.equipmentOnline === true) {
+  {
     const { count } = await prisma.alerta.deleteMany({
       where: { tenantId, id: alertaOfflineId },
     });
     if (count > 0) {
       mudouContagem = true;
-      console.log(`[GEHC_ALERT] ${equipamentoNome}: alerta offline resolvido — equipamento voltou online.`);
-    }
-  } else if (eRessonancia && snapshot.equipmentOnline === false && !eventosSuspensos.has(ALERT_EVENTOS.GEHC_EQUIPAMENTO_OFFLINE)) {
-    const agora = new Date();
-    const offlineProlongado = await verificarOfflineProlongado(tenantId, equipamentoId, agora);
-    if (offlineProlongado) {
-      const existente = await prisma.alerta.findUnique({
-        where: { tenantId_id: { tenantId, id: alertaOfflineId } },
-        select: { id: true },
-      });
-      if (!existente) {
-        await prisma.alerta.create({
-          data: {
-            id: alertaOfflineId,
-            tenantId,
-            titulo: `Equipamento offline há mais de 72h — ${equipamentoNome}`,
-            subtitulo: 'Verifique a conectividade com o portal GE Healthcare. Janela de 72h cobre finais de semana e feriados — alerta indica problema persistente.',
-            data: agora,
-            prioridade: ALERT_PRIORIDADES.ALTA,
-            tipo: ALERT_CATEGORIAS.GEHC_SAUDE,
-            tipoCategoria: ALERT_CATEGORIAS.GEHC_SAUDE,
-            tipoEvento: ALERT_EVENTOS.GEHC_EQUIPAMENTO_OFFLINE,
-            link: linkSaude,
-          },
-        });
-        criados++;
-        mudouContagem = true;
-        console.log(`[GEHC_ALERT] ${equipamentoNome}: alerta offline prolongado criado.`);
-      }
+      console.log(`[GEHC_ALERT] ${equipamentoNome}: alerta "equipamento offline" removido (tipo desativado).`);
     }
   }
 
