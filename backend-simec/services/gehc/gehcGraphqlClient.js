@@ -369,6 +369,7 @@ export async function fetchEquipmentHealth({ systemId, accessToken, idToken, ten
     coolantFlowGpm:    toFloat(h.magnetHealth?.chillerWaterFlow?.currentValue),
     cryocoolerStatus:  h.cryoCoolerStatus?.statusValue                   ?? null,
     magnetOnline:      h.magnetHealth?.magnetStatus?.toUpperCase() === 'ONLINE',
+    _magnetStatus:     h.magnetHealth?.magnetStatus ?? null,  // so pra log; nao vai pro banco
     _raw:              h,
   };
 }

@@ -32,6 +32,11 @@ const router = express.Router();
 // saude RM (helio, cryo, compressor, etc). Conectividade pura
 // (equipmentOnline) nao basta — para o usuario, "Online" sem nenhum dado
 // de criogenia nao e informacao acionavel.
+// Snapshot valido = tem pelo menos uma MEDICAO real. magnetOnline (sempre
+// boolean) e cryocoolerStatus ("OK" mesmo sem telemetria) nao contam — senao
+// um snapshot vazio do portal GE passa na frente da ultima leitura boa e os
+// cards aparecem em branco (incidente dez/2026). Mesmo criterio de
+// temDadosSuficientes() em services/gehc/gehcMonitor.js.
 const whereSnapshotValido = {
   OR: [
     { heliumLevelPct: { not: null } },
@@ -39,8 +44,6 @@ const whereSnapshotValido = {
     { compressorStatus: { not: null } },
     { coolantTempC: { not: null } },
     { coolantFlowGpm: { not: null } },
-    { cryocoolerStatus: { not: null } },
-    { magnetOnline: { not: null } },
   ],
 };
 

@@ -16,17 +16,20 @@ const GEHC_BASE_URL = 'https://www.gehealthcare.com.br';
 
 function temDadosSuficientes(snapshot) {
   if (!snapshot) return false;
-  // Snapshot so vale se traz pelo menos uma metrica de saude RM. Conectividade
-  // sozinha (equipmentOnline) nao basta — sem helio/cryo nao e informacao
-  // acionavel para o usuario nem para detectores.
+  // Snapshot so vale se traz pelo menos uma MEDICAO real de RM. Ficam de fora:
+  //   - equipmentOnline / magnetOnline: o parser sempre devolve boolean
+  //     (magnetStatus ausente vira false), entao "false" nao prova nada.
+  //   - cryocoolerStatus: o portal manda "OK" mesmo sem telemetria nenhuma.
+  // Incidente dez/2026: o portal GE passou a devolver magnetStatus=OFFLINE com
+  // todos os valores "false"; os snapshots vazios eram gravados, a tela
+  // mostrava os cards em branco e alertas de "magneto offline" disparavam
+  // para todas as RMs ao mesmo tempo.
   return [
     snapshot.heliumLevelPct,
     snapshot.heliumPressurePsi,
     snapshot.compressorStatus,
     snapshot.coolantTempC,
     snapshot.coolantFlowGpm,
-    snapshot.cryocoolerStatus,
-    snapshot.magnetOnline,
   ].some((value) => value !== null && value !== undefined);
 }
 
@@ -100,16 +103,26 @@ export async function monitorarSaudeGehc({ tenantId, rodarDiscovery = false, acc
       const [healthData, connectivityData] = await Promise.allSettled([
         fetchEquipmentHealth({ systemId: eq.gehcSystemId, accessToken, idToken, tenantId: eq.tenantId }),
         fetchAssetConnectivity({ systemId: eq.gehcSystemId, accessToken, idToken, tenantId: eq.tenantId }),
-      ]).then(results => results.map(r => r.status === 'fulfilled' ? r.value : null));
+      ]).then(results => results.map((r, i) => {
+        if (r.status === 'fulfilled') return r.value;
+        // Antes o erro era descartado em silencio — sem ele nao da pra saber
+        // se foi token, schema do portal ou rede.
+        console.warn(`[GEHC_MONITOR] ${nome}: ${i === 0 ? 'health' : 'connectivity'} falhou: ${String(r.reason?.message || r.reason).slice(0, 200)}`);
+        return null;
+      }));
 
       const snapshot = {
         ...(healthData ?? {}),
         equipmentOnline: connectivityData?.equipmentOnline ?? null,
       };
       delete snapshot._raw;
+      delete snapshot._magnetStatus;
 
       if (!temDadosSuficientes(snapshot)) {
-        console.warn(`[GEHC_MONITOR] ${nome}: sem dados de saúde nem conectividade — snapshot ignorado.`);
+        const motivo = healthData
+          ? `portal GE sem telemetria (magnetStatus=${healthData._magnetStatus ?? '?'}, online=${snapshot.equipmentOnline})`
+          : 'consulta de saúde falhou ou voltou vazia';
+        console.warn(`[GEHC_MONITOR] ${nome}: ${motivo} — snapshot ignorado (tela mantém a última leitura válida).`);
         return { tenantId: eq.tenantId, mudouContagem: false };
       }
 

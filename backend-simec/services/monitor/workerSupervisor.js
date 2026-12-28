@@ -43,6 +43,16 @@ const GEHC_ALERTAR_MS           = 8 * H;
 const GEHC_COOLDOWN_REAGENDAR_MS = 1 * H;
 const COOLDOWN_ALERTA_GEHC_MS   = 6 * H;
 
+const SNAPSHOT_COM_MEDICAO = {
+  OR: [
+    { heliumLevelPct: { not: null } },
+    { heliumPressurePsi: { not: null } },
+    { compressorStatus: { not: null } },
+    { coolantTempC: { not: null } },
+    { coolantFlowGpm: { not: null } },
+  ],
+};
+
 const KEY_LOCK          = 'monitor:supervisor:lock';
 const KEY_INC_WORKER    = 'monitor:worker:incidente';
 const KEY_INC_GEHC      = 'monitor:gehc:incidente';
@@ -238,7 +248,8 @@ async function idadeMaxSnapshotGehc(agora) {
   let maxIdade = 0;
   for (const t of tenants) {
     const s = await prisma.gehcSaudeSnapshot.findFirst({
-      where: { tenantId: t.id },
+      // So conta leitura com medicao real (snapshot vazio nao prova que a captura funciona).
+      where: { tenantId: t.id, ...SNAPSHOT_COM_MEDICAO },
       orderBy: { capturedAt: 'desc' },
       select: { capturedAt: true },
     });
@@ -282,8 +293,9 @@ async function supervisionarGehc(redis, agora) {
     const enviado = await alertarOps(
       '🟠 <b>SIMEC — saúde das RMs GE não atualiza</b>\n\n' +
       `${idadeTxt}.\n` +
-      'Já reagendei a captura automaticamente e não resolveu. Verifique o login no portal GE ' +
-      'e os logs do simec-worker (job gehc-monitorar-saude).'
+      'Já reagendei a captura automaticamente e não resolveu. Causas mais comuns: o portal GE ' +
+      'está sem telemetria das RMs (aparecem OFFLINE lá também), ou o login no portal GE falhou. ' +
+      'Confira o portal e os logs do simec-worker (job gehc-monitorar-saude).'
     );
     if (enviado) {
       inc.alertado = true;

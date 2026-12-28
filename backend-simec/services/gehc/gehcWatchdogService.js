@@ -95,7 +95,17 @@ export async function watchdogSaudeGehc({ redisConnection } = {}) {
 
   for (const tenant of tenantsComGehc) {
     const ultimoSnapshot = await prisma.gehcSaudeSnapshot.findFirst({
-      where: { tenantId: tenant.id },
+      // So conta leitura com medicao real (snapshot vazio nao prova que a captura funciona).
+      where: {
+        tenantId: tenant.id,
+        OR: [
+          { heliumLevelPct: { not: null } },
+          { heliumPressurePsi: { not: null } },
+          { compressorStatus: { not: null } },
+          { coolantTempC: { not: null } },
+          { coolantFlowGpm: { not: null } },
+        ],
+      },
       orderBy: { capturedAt: 'desc' },
       select: { capturedAt: true },
     });
